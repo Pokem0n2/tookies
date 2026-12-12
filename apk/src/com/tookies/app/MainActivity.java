@@ -325,6 +325,69 @@ activity.runOnUiThread(new ToastRunner(activity, "已保存 " + safe));
 activity.runOnUiThread(new ToastRunner(activity, "保存失败: " + e.getMessage()));
 }
 }
+
+/** 取色替换（colorfil.html）导出：分块收图，移植自独立版 Colorfil（v0.15.0，接口名不变）。
+ *  16MP 的 PNG 转成 base64 是几十 MB，整串一次过桥在手机上内存吃紧，页面按 384KB 切块逐段送。
+ *  三步各返回 "ok…" 或 "err:原因"，页面据此判断成败（现有 saveImage 无返回值且文件名写死，不适用）。
+ *  落盘到 Pictures/Tookies，路径规则同 saveImage。 */
+private java.io.ByteArrayOutputStream imgBuf;
+private String imgMime;
+private String imgName;
+
+@JavascriptInterface
+public synchronized String beginImage(String mime, String name) {
+String safe = (name == null || name.length() == 0)
+? "colorfil_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+.format(new java.util.Date()) + ".png" : name;
+imgBuf = new java.io.ByteArrayOutputStream();
+imgMime = (mime == null || mime.length() == 0) ? "image/png" : mime;
+imgName = safe.replace('/', '_').replace('\\', '_');
+return "ok";
+}
+
+@JavascriptInterface
+public synchronized String appendImage(String b64) {
+if (imgBuf == null) return "err:未开始";
+try {
+imgBuf.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
+return "ok";
+} catch (Exception e) {
+imgBuf = null;
+return "err:" + e.getMessage();
+}
+}
+
+@JavascriptInterface
+public synchronized String finishImage() {
+if (imgBuf == null) return "err:未开始";
+try {
+byte[] bytes = imgBuf.toByteArray();
+if (Build.VERSION.SDK_INT >= 29) {
+android.content.ContentValues cv = new android.content.ContentValues();
+cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, imgName);
+cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, imgMime);
+cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Tookies");
+final android.content.ContentResolver cr = activity.getContentResolver();
+final Uri uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+if (uri == null) throw new RuntimeException("MediaStore insert null");
+OutputStream os = cr.openOutputStream(uri);
+os.write(bytes); os.flush(); os.close();
+} else {
+File dir = new File(android.os.Environment
+.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Tookies");
+if (!dir.exists()) dir.mkdirs();
+FileOutputStream fos = new FileOutputStream(new File(dir, imgName));
+fos.write(bytes); fos.flush(); fos.close();
+}
+final String done = imgName;
+activity.runOnUiThread(new ToastRunner(activity, "已保存 " + done));
+return "ok:" + done;
+} catch (Exception e) {
+return "err:" + e.getMessage();
+} finally {
+imgBuf = null;
+}
+}
 }
 /** 系统信息桥（移植自 asi-z android-sys-info v0.8.0 DeviceBridge）：
  *  每方法返回 JSON 字符串，键缺失时 JS 侧显示「不可用」。
