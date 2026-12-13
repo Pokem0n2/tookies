@@ -38,6 +38,9 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
 private static final int FILE_REQ = 51001;
 private ValueCallback mFileCallback;
+/** 打开系统选图器前屏幕的旋转状态：选图器多半只支持竖屏，返回后要按它转回去。 */
+private int mRotBeforePick = -1;
+private boolean mFixRotation = false;
 private WebView webView;
 @Override
 protected void onCreate(Bundle savedInstanceState) {
@@ -80,12 +83,24 @@ super.onPause();
 @Override
 protected void onResume() {
 super.onResume();
+// 系统选图器通常只支持竖屏（v0.15.1）：横屏选图时屏幕被转成竖屏，选完返回后会停在竖屏，
+// 要再转一次手机才回横屏。这里按打开选图器前的方向把显示转回去，短暂锁一下再放开，重新交给传感器。
+if (mFixRotation) {
+mFixRotation = false;
+if (mRotBeforePick == android.view.Surface.ROTATION_90 || mRotBeforePick == android.view.Surface.ROTATION_270) {
+setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+} else if (mRotBeforePick >= 0) {
+setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+}
+if (webView != null) webView.postDelayed(new RotationRelease(this), 800);
+}
 // 页面按自身 UI 状态重新注册监听
 if (webView != null) webView.evaluateJavascript("window.__resume && window.__resume()", null);
 }
 @Override
 protected void onActivityResult(int requestCode, int resultCode, Intent data) {
 if (requestCode == FILE_REQ) {
+mFixRotation = true;   // 随后的 onResume 按选图前的方向恢复显示
 Uri[] uris = null;
 if (resultCode == RESULT_OK && data != null) {
 // v0.14.1: 多选(相册勾选多张)返回 ClipData,getData() 为 null 被当"取消"→页面收不到图。
@@ -1006,6 +1021,16 @@ if (br != null) try { br.close(); } catch (Exception ignored) {}
 }
 }
 /** Toast 须在 UI 线程显示。 */
+/** 选图器返回后把方向锁放开，重新交给传感器（用户再转手机仍能自动旋转）。 */
+static class RotationRelease implements Runnable {
+private final Activity activity;
+RotationRelease(Activity activity) { this.activity = activity; }
+@Override
+public void run() {
+if (activity == null || activity.isFinishing()) return;
+activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+}
+}
 static class ToastRunner implements Runnable {
 private final Activity activity;
 private final String msg;
@@ -1056,6 +1081,7 @@ android.net.Uri dir = android.provider.DocumentsContract.buildDocumentUri(
 intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, dir);
 } catch (Exception ignore) { /* 定位失败不影响选择功能 */ }
 }
+activity.mRotBeforePick = activity.getWindowManager().getDefaultDisplay().getRotation();
 activity.startActivityForResult(intent, FILE_REQ);
 return true;
 } catch (Exception e) {
