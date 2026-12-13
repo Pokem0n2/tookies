@@ -5,3 +5,5 @@ apk/build/
 classes.dex
 .DS_Store
 *.log
+tests/build/
+

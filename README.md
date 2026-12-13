@@ -14,7 +14,7 @@
 - **汽车模拟**：[car-x](https://github.com/Pokem0n2/car-x) v1.7.8 成品移植（Babylon.js WebGL）
 - **敲键盘**：复刻 keyjs.dev 的按键测试页（按键事件与键盘布局推断）
 - **图像对比**：img-diff v0.2.3 成品移植。两张图找差异（差异高亮、自动 / 手动对齐、旋转）
-- **取色替换**：[colorfil](https://github.com/Pokem0n2/colorfil) v0.3.3 成品移植。类似 PS 的「替换颜色」：吸管取色 → 按色差圈出选区（容差 / 羽化）→ 保留明暗纹理换成目标色，可多步叠加；限亮（扫描件去渗色）、换图、撤销，导出全分辨率 PNG 到相册 Pictures/Tookies
+- **取色替换**：[colorfil](https://github.com/Pokem0n2/colorfil) v0.3.5 页面移植。类似 PS 的「替换颜色」：吸管取色 → 按色差圈出选区（容差 / 羽化）→ 保留明暗纹理换成目标色，可多步叠加；限亮（扫描件去渗色）、换图、撤销，导出全分辨率 PNG 到相册 Pictures/Tookies；**仅竖屏使用**（进入后自动转竖屏，回主页或进其它模块时恢复）
 
 ## 后续规划
 
@@ -52,7 +52,7 @@ apk/
 │   ├── carx.html             # 汽车模拟（car-x v1.7.8 移植，WebGL）
 │   ├── keys.html             # 敲键盘（复刻 keyjs.dev）
 │   ├── imgdiff.html          # 图像对比（img-diff v0.2.3 移植）
-│   └── colorfil.html         # 取色替换（colorfil v0.3.3 移植；分块存图走 Bridge.beginImage / appendImage / finishImage）
+│   └── colorfil.html         # 取色替换（colorfil v0.3.5 页面移植，仅竖屏；分块存图走 Bridge.beginImage / appendImage / finishImage）
 ├── res/
 │   ├── drawable/
 │   │   └── ic_launcher_foreground.xml   # 自适应图标前景

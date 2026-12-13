@@ -41,6 +41,8 @@ private ValueCallback mFileCallback;
 /** 打开系统选图器前屏幕的旋转状态：选图器多半只支持竖屏，返回后要按它转回去。 */
 private int mRotBeforePick = -1;
 private boolean mFixRotation = false;
+/** 当前页面是否在「仅竖屏」清单里（见 PortraitPages）。 */
+private boolean mPortraitLocked = false;
 private WebView webView;
 @Override
 protected void onCreate(Bundle savedInstanceState) {
@@ -64,7 +66,7 @@ webView.addJavascriptInterface(new SysInfoBridge(this), "NativeInfo");
 // static 嵌套类 + raw type（d8 8.2.2 限制：无匿名类、无泛型）。
 sensorsBridge = new SensorsBridge(this, webView);
 webView.addJavascriptInterface(sensorsBridge, "Sensors");
-webView.setWebViewClient(new WebViewClient());
+webView.setWebViewClient(new PageClient(this));   // 页面切换时套用方向策略（仅竖屏的模块）
 // 文件选择器（GLB 预览"添加模型"用）：API 21+ 未重写此方法时 <input type=file> 在 WebView 中无响应。
 // 注：static 嵌套类 + raw ValueCallback（同 BackHandler），规避 d8 8.2.2 泛型 Signature/匿名类 NPE。
 webView.setWebChromeClient(new FileChooserClient(this));
@@ -85,7 +87,10 @@ protected void onResume() {
 super.onResume();
 // 系统选图器通常只支持竖屏（v0.15.1）：横屏选图时屏幕被转成竖屏，选完返回后会停在竖屏，
 // 要再转一次手机才回横屏。这里按打开选图器前的方向把显示转回去，短暂锁一下再放开，重新交给传感器。
-if (mFixRotation) {
+if (mFixRotation && mPortraitLocked) {
+// 仅竖屏的页面：选图器同为竖屏，显示方向没变，不需要恢复，更不能放开方向锁
+mFixRotation = false;
+} else if (mFixRotation) {
 mFixRotation = false;
 if (mRotBeforePick == android.view.Surface.ROTATION_90 || mRotBeforePick == android.view.Surface.ROTATION_270) {
 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -1021,13 +1026,54 @@ if (br != null) try { br.close(); } catch (Exception ignored) {}
 }
 }
 /** Toast 须在 UI 线程显示。 */
+/**
+ * 仅竖屏使用的页面（按文件名）：系统选图器只支持竖屏，这些页面一进去就锁竖屏，选图前后显示方向一致，
+ * 方向问题从根上不存在。回主页或进其它模块时解锁，重新交给系统。
+ */
+static class PortraitPages {
+static final String[] PAGES = {"colorfil.html"};
+/** url 指向的页面是否仅竖屏：取 ?查询 和 #片段 之前的文档名，与清单精确比较。 */
+static boolean locks(String url) {
+if (url == null) return false;
+int cut = url.length();
+for (int i = 0; i < url.length(); i++) {
+char c = url.charAt(i);
+if (c == '?' || c == '#') { cut = i; break; }
+}
+int slash = url.lastIndexOf('/', cut);
+String name = url.substring(slash + 1, cut);
+for (int i = 0; i < PAGES.length; i++) {
+if (PAGES[i].equals(name)) return true;
+}
+return false;
+}
+}
+
+/** 页面切换时套用方向策略（onPageStarted：每次主框架导航都会回调，含壳自己 loadUrl 回主页）。 */
+static class PageClient extends WebViewClient {
+private final MainActivity activity;
+PageClient(MainActivity activity) { this.activity = activity; }
+@Override
+public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+activity.applyPageOrientation(url);
+}
+}
+
+/** 进入仅竖屏的页面 → 锁竖屏；回到其它页面 → 解锁。状态没变时不重复请求。 */
+private void applyPageOrientation(String url) {
+boolean lock = PortraitPages.locks(url);
+if (lock == mPortraitLocked) return;
+mPortraitLocked = lock;
+setRequestedOrientation(lock ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+}
+
 /** 选图器返回后把方向锁放开，重新交给传感器（用户再转手机仍能自动旋转）。 */
 static class RotationRelease implements Runnable {
 private final Activity activity;
 RotationRelease(Activity activity) { this.activity = activity; }
 @Override
 public void run() {
-if (activity == null || activity.isFinishing()) return;
+if (activity == null || activity.isFinishing() || ((MainActivity) activity).mPortraitLocked) return;   // 已进入仅竖屏的页面：保持竖屏锁
 activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
 }
 }
